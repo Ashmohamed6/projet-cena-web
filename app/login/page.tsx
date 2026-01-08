@@ -2,12 +2,11 @@
 
 import type { FormEvent } from "react";
 import { useEffect, useState } from "react";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import Image from "next/image";
 import toast, { Toaster } from "react-hot-toast";
-
+import { useLogin } from "@/hooks/useAuth";
 import { useAuthStore } from "@/store/auth";
-import { getToken } from "@/lib/api";
 
 const BACKGROUND_IMAGES = ["/image/bio-guera.jpg", "/image/amazone.jpg"];
 
@@ -16,7 +15,9 @@ const cn = (...classes: Array<string | false | null | undefined>) =>
 
 export default function LoginPage() {
   const router = useRouter();
-  const { login, loading, error, clearError } = useAuthStore();
+  const searchParams = useSearchParams();
+  const { mutate: login, isPending, isSuccess, data, error } = useLogin();
+  const { setUser, setElections } = useAuthStore(); // ❌ Plus de setToken !
 
   const [showPassword, setShowPassword] = useState(false);
   const [email, setEmail] = useState("");
@@ -24,14 +25,8 @@ export default function LoginPage() {
   const [remember, setRemember] = useState(false);
   const [currentImageIndex, setCurrentImageIndex] = useState(0);
 
-  // ✅ Si déjà connecté (cookie token) → /choisir-election
-  useEffect(() => {
-    if (getToken()) {
-      router.replace("/choisir-election");
-    }
-  }, [router]);
+  const redirectUrl = searchParams.get("redirect") || "/choisir-election";
 
-  // Diaporama des images
   useEffect(() => {
     const interval = setInterval(() => {
       setCurrentImageIndex((prev) => (prev + 1) % BACKGROUND_IMAGES.length);
@@ -39,22 +34,31 @@ export default function LoginPage() {
     return () => clearInterval(interval);
   }, []);
 
-  // Afficher les erreurs avec toast
+  useEffect(() => {
+    if (isSuccess && data) {
+      console.log('✅ Login réussi - Token géré par cookie HTTPOnly');
+      
+      setUser(data.data.user);
+      setElections(data.data.elections);
+      // ❌ Plus de setToken() - Le cookie HTTPOnly est déjà créé par le Route Handler
+
+      toast.success("Connexion réussie !");
+      
+      setTimeout(() => {
+        router.push(redirectUrl);
+      }, 500);
+    }
+  }, [isSuccess, data, router, setUser, setElections, redirectUrl]);
+
   useEffect(() => {
     if (error) {
-      toast.error(error);
-      clearError();
+      toast.error(error.message || "Erreur de connexion");
     }
-  }, [error, clearError]);
+  }, [error]);
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
-
-    const ok = await login({ email, password, remember });
-    if (ok) {
-      toast.success("Connexion réussie !");
-      router.push("/choisir-election");
-    }
+    login({ email, password, remember });
   };
 
   const cardClass = cn(
@@ -75,7 +79,6 @@ export default function LoginPage() {
       <Toaster position="top-right" />
 
       <div className="relative h-[100svh] overflow-hidden">
-        {/* Background slideshow */}
         {BACKGROUND_IMAGES.map((src, index) => (
           <div
             key={src}
@@ -95,16 +98,13 @@ export default function LoginPage() {
           </div>
         ))}
 
-        {/* Overlays */}
         <div className="absolute inset-0 bg-black/55" />
         <div className="absolute inset-0 bg-gradient-to-br from-benin-green-900/25 via-transparent to-benin-red-900/25" />
         <div className="absolute inset-0 [background:radial-gradient(circle_at_center,transparent_0%,rgba(0,0,0,0.35)_70%,rgba(0,0,0,0.55)_100%)]" />
 
-        {/* Content */}
         <div className="relative z-10 flex h-full items-center justify-center px-4 py-4">
           <div className="w-full max-w-md">
             <div className={cardClass}>
-              {/* Logos */}
               <div className="flex items-center justify-center gap-4">
                 <div className="relative h-12 w-12 sm:h-14 sm:w-14">
                   <Image
@@ -126,19 +126,24 @@ export default function LoginPage() {
                 </div>
               </div>
 
-              {/* Titre */}
               <div className="mt-4 text-center [@media(max-height:820px)]:mt-3">
                 <h1 className="text-lg font-extrabold tracking-tight text-slate-800 sm:text-xl">
                   Plateforme de compilation contradictoire
                 </h1>
               </div>
 
-              {/* Form */}
+              {searchParams.get("redirect") && (
+                <div className="mt-4 rounded-lg bg-benin-yellow-50 border border-benin-yellow-200 p-3 text-center">
+                  <p className="text-sm text-benin-yellow-800 font-medium">
+                    Votre session a expiré. Veuillez vous reconnecter.
+                  </p>
+                </div>
+              )}
+
               <form
                 onSubmit={handleSubmit}
                 className="mt-5 space-y-4 [@media(max-height:820px)]:mt-4 [@media(max-height:820px)]:space-y-3"
               >
-                {/* Email */}
                 <div className="space-y-2">
                   <label htmlFor="email" className="block text-sm font-semibold text-slate-700">
                     Adresse email
@@ -164,13 +169,12 @@ export default function LoginPage() {
                       placeholder="votreadresse@email.com"
                       autoComplete="email"
                       className={cn(inputClass, "pr-4")}
-                      disabled={loading}
+                      disabled={isPending}
                       required
                     />
                   </div>
                 </div>
 
-                {/* Password */}
                 <div className="space-y-2">
                   <label htmlFor="password" className="block text-sm font-semibold text-slate-700">
                     Mot de passe
@@ -196,14 +200,14 @@ export default function LoginPage() {
                       placeholder="••••••••••"
                       autoComplete="current-password"
                       className={inputClass}
-                      disabled={loading}
+                      disabled={isPending}
                       required
                     />
 
                     <button
                       type="button"
                       onClick={() => setShowPassword((v) => !v)}
-                      disabled={loading}
+                      disabled={isPending}
                       className="absolute right-3 top-1/2 -translate-y-1/2 rounded-lg p-2 text-slate-500 transition hover:bg-slate-100 hover:text-benin-green-700 disabled:opacity-50 disabled:cursor-not-allowed"
                       aria-label={showPassword ? "Masquer le mot de passe" : "Afficher le mot de passe"}
                     >
@@ -231,14 +235,13 @@ export default function LoginPage() {
                   </div>
                 </div>
 
-                {/* Remember / Forgot */}
                 <div className="flex items-center justify-between gap-4 pt-1">
                   <label className="flex items-center gap-2 text-sm text-slate-600">
                     <input
                       type="checkbox"
                       checked={remember}
                       onChange={(e) => setRemember(e.target.checked)}
-                      disabled={loading}
+                      disabled={isPending}
                       className="h-4 w-4 accent-benin-green-600 disabled:opacity-50"
                     />
                     <span className="font-medium">Se souvenir de moi</span>
@@ -253,13 +256,12 @@ export default function LoginPage() {
                   </button>
                 </div>
 
-                {/* Submit */}
                 <button
                   type="submit"
-                  disabled={loading}
+                  disabled={isPending}
                   className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-benin-green-600 to-benin-green-700 px-4 py-3 text-base font-bold text-white shadow-lg transition hover:from-benin-green-700 hover:to-benin-green-800 focus:outline-none focus:ring-4 focus:ring-benin-green-500/30 active:translate-y-[1px] disabled:opacity-50 disabled:cursor-not-allowed disabled:active:translate-y-0"
                 >
-                  {loading ? (
+                  {isPending ? (
                     <>
                       <svg className="animate-spin h-5 w-5" viewBox="0 0 24 24">
                         <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" fill="none" />
@@ -283,7 +285,6 @@ export default function LoginPage() {
                 </button>
               </form>
 
-              {/* Footer */}
               <div className="mt-5 border-t border-slate-200 pt-4 text-center [@media(max-height:820px)]:mt-4">
                 <p className="text-xs font-medium text-slate-500">© 2025 CENA - Tous droits réservés</p>
                 <p className="mt-1 text-xs text-slate-400">Élections 2026 - République du Bénin</p>

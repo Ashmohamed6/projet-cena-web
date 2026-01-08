@@ -2,42 +2,35 @@
 
 import { useState, useEffect, useMemo } from "react";
 import { useSearchParams, useRouter } from "next/navigation";
-import { apiGet, getActiveElectionId } from "@/lib/api";
+import { apiGet, getActiveElectionId } from "@/lib/api.client";
 import { useAuthStore } from "@/store/auth";
 import {
   Users,
   Vote,
   FileText,
-  CheckCircle,
   TrendingUp,
-  Award,
+  Building,
+  AlertCircle,
 } from "lucide-react";
 
-import {
-  BarChart,
-  Bar,
-  XAxis,
-  YAxis,
-  CartesianGrid,
-  Tooltip,
-  ResponsiveContainer,
-  PieChart,
-  Pie,
-  Cell,
-  Legend,
-} from "recharts";
-
-// Couleurs du Bénin pour les graphiques
-const BENIN_COLORS = [
-  "#009e60", // Vert
-  "#fcd116", // Jaune
-  "#e8112d", // Rouge
-  "#00853e", // Vert foncé
-  "#ffb81c", // Jaune doré
-  "#da291c", // Rouge foncé
-  "#007a4d", // Vert très foncé
-  "#ff9f00", // Orange
-];
+interface DashboardStats {
+  inscrits: number;
+  inscrits_femmes: number;
+  inscrits_hommes: number;
+  taux_femmes: number;
+  votants: number;
+  bulletins_nuls: number;
+  suffrages_exprimes: number;
+  participation_pct: number;
+  pv_total: number;
+  pv_valides: number;
+  pv_litigieux: number;
+  pv_brouillon: number;
+  pv_traites: number;
+  depouillement_pct: number;
+  incidents_total: number;
+  incidents_resolus: number;
+}
 
 export default function LegislativeDashboard() {
   const router = useRouter();
@@ -54,11 +47,10 @@ export default function LegislativeDashboard() {
 
   const electionId = electionIdFromQuery ?? activeElectionIdStore ?? getActiveElectionId();
 
-  const [stats, setStats] = useState<any>(null);
-  const [resultats, setResultats] = useState<any>(null);
+  const [stats, setStats] = useState<DashboardStats | null>(null);
   const [participation, setParticipation] = useState<any>(null);
-  const [partis, setPartis] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     if (electionIdFromQuery) {
@@ -75,20 +67,24 @@ export default function LegislativeDashboard() {
     const fetchData = async () => {
       try {
         setLoading(true);
+        setError(null);
 
-        const [statsRes, resultatsRes, participationRes, partisRes] = await Promise.all([
+        const [statsRes, participationRes] = await Promise.all([
           apiGet("/dashboard/legislative"),
-          apiGet("/dashboard/legislative/resultats"),
           apiGet("/dashboard/legislative/participation"),
-          apiGet("/dashboard/legislative/partis"),
         ]);
 
-        setStats((statsRes as any)?.data ?? statsRes);
-        setResultats((resultatsRes as any)?.data ?? resultatsRes);
-        setParticipation((participationRes as any)?.data ?? participationRes);
-        setPartis((partisRes as any)?.data ?? partisRes);
-      } catch (error) {
-        console.error("Erreur fetch dashboard legislative:", error);
+        const statsData = (statsRes as any)?.data ?? statsRes;
+        const participationData = (participationRes as any)?.data ?? participationRes;
+
+        console.log('Dashboard Stats:', statsData);
+        console.log('Dashboard Participation:', participationData);
+
+        setStats(statsData);
+        setParticipation(participationData);
+      } catch (error: any) {
+        console.error("Erreur fetch dashboard législative:", error);
+        setError(error.message || "Erreur de chargement des données");
       } finally {
         setLoading(false);
       }
@@ -108,16 +104,50 @@ export default function LegislativeDashboard() {
     );
   }
 
+  if (error) {
+    return (
+      <div className="flex items-center justify-center min-h-[400px]">
+        <div className="text-center max-w-md">
+          <AlertCircle className="h-16 w-16 text-benin-red-500 mx-auto mb-4" />
+          <h3 className="text-lg font-bold text-gray-900 mb-2">Erreur de chargement</h3>
+          <p className="text-gray-600">{error}</p>
+          <button
+            onClick={() => window.location.reload()}
+            className="mt-4 px-4 py-2 bg-benin-green-600 text-white rounded-lg hover:bg-benin-green-700"
+          >
+            Réessayer
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  if (!stats) {
+    return (
+      <div className="flex items-center justify-center min-h-[400px]">
+        <div className="text-center">
+          <AlertCircle className="h-16 w-16 text-gray-400 mx-auto mb-4" />
+          <p className="text-gray-600">Aucune donnée disponible</p>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className="space-y-6">
-      {/* Header */}
+      {/* Header avec gradient */}
       <div className="rounded-xl bg-gradient-to-r from-benin-green-500 via-benin-yellow-500 to-benin-red-500 p-6 text-white shadow-xl">
         <div className="flex items-center justify-between">
-          <div>
-            <h1 className="text-3xl font-bold">Dashboard - Élections Législatives</h1>
-            <p className="mt-2 text-benin-green-50">
-              Vue d'ensemble des résultats et statistiques en temps réel
-            </p>
+          <div className="flex items-center gap-4">
+            <div className="rounded-full bg-white/20 p-3 backdrop-blur-sm">
+              <Building className="h-8 w-8" />
+            </div>
+            <div>
+              <h1 className="text-3xl font-bold">Dashboard - Élections Législatives</h1>
+              <p className="mt-2 text-benin-green-50">
+                Vue d'ensemble des résultats et statistiques en temps réel
+              </p>
+            </div>
           </div>
           <div className="rounded-full bg-white/20 px-4 py-2 backdrop-blur-sm">
             <span className="text-sm font-semibold">Élection ID: {electionId}</span>
@@ -125,298 +155,192 @@ export default function LegislativeDashboard() {
         </div>
       </div>
 
-      {/* Stats Cards */}
+      {/* Stats Cards - Ligne 1 */}
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
         <StatCardModern
-          icon={<Users className="w-8 h-8" />}
           title="Inscrits"
-          value={stats?.inscrits?.toLocaleString() || "0"}
-          subtitle="Total des électeurs inscrits"
+          value={stats.inscrits.toLocaleString()}
+          subtitle={`${stats.taux_femmes}% femmes`}
           gradient="from-blue-500 to-blue-600"
           lightBg="bg-blue-50"
+          IconComponent={Users}
         />
         <StatCardModern
-          icon={<Vote className="w-8 h-8" />}
           title="Votants"
-          value={stats?.votants?.toLocaleString() || "0"}
-          subtitle={`Participation: ${stats?.participation_pct || 0}%`}
+          value={stats.votants.toLocaleString()}
+          subtitle={`Participation: ${stats.participation_pct}%`}
           gradient="from-benin-green-500 to-benin-green-600"
           lightBg="bg-benin-green-50"
+          IconComponent={Vote}
         />
         <StatCardModern
-          icon={<FileText className="w-8 h-8" />}
           title="PV Traités"
-          value={stats?.pv_traites?.toLocaleString() || "0"}
-          subtitle={`Sur ${stats?.pv_total || 0} PV`}
+          value={stats.pv_traites.toLocaleString()}
+          subtitle={`Sur ${stats.pv_total} PV (${stats.depouillement_pct}%)`}
           gradient="from-benin-yellow-500 to-benin-yellow-600"
           lightBg="bg-benin-yellow-50"
+          IconComponent={FileText}
         />
         <StatCardModern
-          icon={<CheckCircle className="w-8 h-8" />}
-          title="Dépouillement"
-          value={`${((stats?.pv_traites / stats?.pv_total) * 100 || 0).toFixed(1)}%`}
-          subtitle="Pourcentage des PV traités"
+          title="Incidents"
+          value={stats.incidents_total.toLocaleString()}
+          subtitle={`${stats.incidents_resolus} résolus`}
           gradient="from-benin-red-500 to-benin-red-600"
           lightBg="bg-benin-red-50"
+          IconComponent={AlertCircle}
         />
       </div>
 
-      {/* Charts Row */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-        {/* Evolution Participation */}
-        <div className="rounded-xl bg-white p-6 shadow-lg border border-gray-100">
-          <div className="mb-4 flex items-center justify-between">
-            <h3 className="text-lg font-bold text-gray-900">Évolution de la Participation</h3>
-            <TrendingUp className="h-5 w-5 text-benin-green-500" />
-          </div>
-          {participation?.evolution_horaire && (
-            <ResponsiveContainer width="100%" height={300}>
-              <BarChart data={participation.evolution_horaire}>
-                <CartesianGrid strokeDasharray="3 3" stroke="#e5e7eb" />
-                <XAxis 
-                  dataKey="heure" 
-                  stroke="#6b7280"
-                  style={{ fontSize: '12px' }}
-                />
-                <YAxis 
-                  stroke="#6b7280"
-                  style={{ fontSize: '12px' }}
-                />
-                <Tooltip 
-                  contentStyle={{
-                    backgroundColor: 'white',
-                    border: '1px solid #e5e7eb',
-                    borderRadius: '8px',
-                  }}
-                />
-                <Bar 
-                  dataKey="taux" 
-                  fill="url(#colorGreen)" 
-                  radius={[8, 8, 0, 0]}
-                />
-                <defs>
-                  <linearGradient id="colorGreen" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="0%" stopColor="#009e60" />
-                    <stop offset="100%" stopColor="#00853e" />
-                  </linearGradient>
-                </defs>
-              </BarChart>
-            </ResponsiveContainer>
-          )}
+      {/* Bandeau de progression */}
+      <div className="rounded-xl bg-white p-6 shadow-lg border border-gray-100">
+        <div className="mb-4 flex items-center justify-between">
+          <h3 className="text-lg font-bold text-gray-900">Progression du Dépouillement</h3>
+          <TrendingUp className="h-5 w-5 text-benin-green-500" />
         </div>
-
-        {/* Participation par Département */}
-        <div className="rounded-xl bg-white p-6 shadow-lg border border-gray-100">
-          <div className="mb-4 flex items-center justify-between">
-            <h3 className="text-lg font-bold text-gray-900">Taux par Département</h3>
-            <Award className="h-5 w-5 text-benin-yellow-500" />
+        
+        <div className="space-y-4">
+          {/* Barre de progression principale */}
+          <div>
+            <div className="flex justify-between mb-2">
+              <span className="text-sm font-semibold text-gray-700">PV Validés</span>
+              <span className="text-sm font-bold text-benin-green-700">
+                {stats.pv_valides} / {stats.pv_total}
+              </span>
+            </div>
+            <div className="h-4 bg-gray-100 rounded-full overflow-hidden">
+              <div
+                className="h-full bg-gradient-to-r from-benin-green-500 to-benin-green-600 rounded-full transition-all"
+                style={{ width: `${(stats.pv_valides / stats.pv_total) * 100}%` }}
+              />
+            </div>
           </div>
-          {participation?.par_departement && (
-            <ResponsiveContainer width="100%" height={300}>
-              <BarChart data={participation.par_departement}>
-                <CartesianGrid strokeDasharray="3 3" stroke="#e5e7eb" />
-                <XAxis 
-                  dataKey="nom" 
-                  angle={-45} 
-                  textAnchor="end" 
-                  height={100}
-                  stroke="#6b7280"
-                  style={{ fontSize: '11px' }}
-                />
-                <YAxis 
-                  stroke="#6b7280"
-                  style={{ fontSize: '12px' }}
-                />
-                <Tooltip 
-                  contentStyle={{
-                    backgroundColor: 'white',
-                    border: '1px solid #e5e7eb',
-                    borderRadius: '8px',
-                  }}
-                />
-                <Bar 
-                  dataKey="taux" 
-                  fill="url(#colorYellow)" 
-                  radius={[8, 8, 0, 0]}
-                />
-                <defs>
-                  <linearGradient id="colorYellow" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="0%" stopColor="#fcd116" />
-                    <stop offset="100%" stopColor="#ffb81c" />
-                  </linearGradient>
-                </defs>
-              </BarChart>
-            </ResponsiveContainer>
-          )}
-        </div>
-      </div>
 
-      {/* Répartition Voix par Parti */}
-      {partis && Array.isArray(partis) && partis.length > 0 && (
-        <div className="rounded-xl bg-white p-6 shadow-lg border border-gray-100">
-          <h3 className="text-lg font-bold text-gray-900 mb-6">Répartition des Voix par Parti</h3>
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
-            <ResponsiveContainer width="100%" height={320}>
-              <PieChart>
-                <Pie
-                  data={partis.slice(0, 6)}
-                  dataKey="voix"
-                  nameKey="entite_nom"
-                  cx="50%"
-                  cy="50%"
-                  outerRadius={120}
-                  label={(entry) => {
-                    const total = partis.reduce((sum, p) => sum + (p.voix || 0), 0);
-                    const pct = total > 0 ? ((entry.voix / total) * 100).toFixed(1) : 0;
-                    return `${entry.entite_sigle || entry.entite_nom} (${pct}%)`;
-                  }}
-                  labelLine={true}
-                >
-                  {partis.slice(0, 6).map((entry: any, index: number) => (
-                    <Cell key={`cell-${index}`} fill={BENIN_COLORS[index % BENIN_COLORS.length]} />
-                  ))}
-                </Pie>
-                <Tooltip 
-                  contentStyle={{
-                    backgroundColor: 'white',
-                    border: '1px solid #e5e7eb',
-                    borderRadius: '8px',
-                  }}
-                />
-              </PieChart>
-            </ResponsiveContainer>
-
-            <div className="space-y-3">
-              {partis.slice(0, 6).map((parti: any, index: number) => {
-                const totalVoix = partis.reduce((sum, p) => sum + (p.voix || 0), 0);
-                const pourcentage = totalVoix > 0 ? ((parti.voix / totalVoix) * 100).toFixed(1) : 0;
-                
-                return (
-                  <div 
-                    key={index} 
-                    className="flex items-center justify-between p-4 rounded-lg bg-gradient-to-r from-gray-50 to-white border border-gray-100 hover:shadow-md transition"
-                  >
-                    <div className="flex items-center gap-3 flex-1 min-w-0">
-                      <div
-                        className="w-5 h-5 rounded flex-shrink-0 shadow-sm"
-                        style={{ backgroundColor: BENIN_COLORS[index % BENIN_COLORS.length] }}
-                      />
-                      <div className="min-w-0 flex-1">
-                        <p className="font-semibold text-gray-900 truncate">
-                          {parti.entite_nom || "Inconnu"}
-                        </p>
-                        <p className="text-xs text-gray-500">{parti.entite_sigle || ""}</p>
-                      </div>
-                    </div>
-                    <div className="text-right ml-4">
-                      <p className="font-bold text-lg" style={{ color: BENIN_COLORS[index % BENIN_COLORS.length] }}>
-                        {pourcentage}%
-                      </p>
-                      <p className="text-xs text-gray-500">{(parti.voix || 0).toLocaleString()} voix</p>
-                    </div>
-                  </div>
-                );
-              })}
+          {/* Détails des PV */}
+          <div className="grid grid-cols-3 gap-4 pt-4 border-t">
+            <div className="text-center">
+              <p className="text-2xl font-bold text-benin-green-700">{stats.pv_valides}</p>
+              <p className="text-xs text-gray-600 mt-1">PV Validés</p>
+            </div>
+            <div className="text-center">
+              <p className="text-2xl font-bold text-benin-yellow-700">{stats.pv_litigieux}</p>
+              <p className="text-xs text-gray-600 mt-1">PV Litigieux</p>
+            </div>
+            <div className="text-center">
+              <p className="text-2xl font-bold text-gray-500">{stats.pv_brouillon}</p>
+              <p className="text-xs text-gray-600 mt-1">PV Brouillon</p>
             </div>
           </div>
         </div>
-      )}
+      </div>
 
-      {/* Tableau Résultats */}
+      {/* Participation détaillée */}
       <div className="rounded-xl bg-white p-6 shadow-lg border border-gray-100">
-        <h3 className="text-lg font-bold text-gray-900 mb-6">Résultats par Circonscription</h3>
-
-        {resultats?.circonscriptions && (
-          <div className="overflow-x-auto">
-            <table className="min-w-full">
-              <thead>
-                <tr className="border-b-2 border-gray-200">
-                  <th className="px-6 py-4 text-left text-xs font-bold text-gray-700 uppercase tracking-wider">
-                    Circonscription
-                  </th>
-                  <th className="px-6 py-4 text-left text-xs font-bold text-gray-700 uppercase tracking-wider">
-                    Département
-                  </th>
-                  <th className="px-6 py-4 text-right text-xs font-bold text-gray-700 uppercase tracking-wider">
-                    Participation
-                  </th>
-                  <th className="px-6 py-4 text-right text-xs font-bold text-gray-700 uppercase tracking-wider">
-                    Dépouillement
-                  </th>
-                  <th className="px-6 py-4 text-left text-xs font-bold text-gray-700 uppercase tracking-wider">
-                    Parti en tête
-                  </th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-gray-100">
-                {resultats.circonscriptions.map((circo: any, idx: number) => (
-                  <tr key={circo.id} className={`hover:bg-gray-50 transition ${idx % 2 === 0 ? 'bg-white' : 'bg-gray-50/50'}`}>
-                    <td className="px-6 py-4">
-                      <div className="font-semibold text-gray-900">{circo.nom}</div>
-                      <div className="text-sm text-gray-500">{circo.nombre_sieges} sièges</div>
-                    </td>
-                    <td className="px-6 py-4 text-sm text-gray-600">
-                      {circo.departement?.nom}
-                    </td>
-                    <td className="px-6 py-4 text-right">
-                      <div className="text-sm font-bold text-gray-900">
-                        {circo.taux_participation}%
-                      </div>
-                      <div className="text-xs text-gray-500">
-                        {circo.votants?.toLocaleString()} / {circo.inscrits?.toLocaleString()}
-                      </div>
-                    </td>
-                    <td className="px-6 py-4 text-right">
-                      <span
-                        className={`inline-flex items-center px-3 py-1 rounded-full text-xs font-bold ${
-                          circo.taux_depouillement > 80
-                            ? "bg-benin-green-100 text-benin-green-700"
-                            : circo.taux_depouillement > 50
-                            ? "bg-benin-yellow-100 text-benin-yellow-700"
-                            : "bg-benin-red-100 text-benin-red-700"
-                        }`}
-                      >
-                        {circo.taux_depouillement}%
-                      </span>
-                    </td>
-                    <td className="px-6 py-4">
-                      {circo.top_partis?.[0] && (
-                        <div className="flex items-center gap-2">
-                          <div
-                            className="w-4 h-4 rounded shadow-sm"
-                            style={{ backgroundColor: circo.top_partis[0].parti?.couleur }}
-                          />
-                          <div>
-                            <div className="text-sm font-semibold text-gray-900">
-                              {circo.top_partis[0].parti?.code}
-                            </div>
-                            <div className="text-xs text-gray-500">
-                              {circo.top_partis[0].pourcentage}%
-                            </div>
-                          </div>
-                        </div>
-                      )}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+        <h3 className="text-lg font-bold text-gray-900 mb-6">Détails de la Participation</h3>
+        
+        <div className="grid grid-cols-1 md:grid-cols-4 gap-6">
+          <div className="text-center">
+            <div className="rounded-full bg-gradient-to-br from-blue-100 to-blue-50 w-24 h-24 mx-auto flex items-center justify-center border-4 border-blue-500">
+              <div>
+                <p className="text-2xl font-bold text-blue-700">
+                  {(stats.inscrits / 1000000).toFixed(1)}M
+                </p>
+                <p className="text-xs text-blue-600 font-semibold mt-1">Inscrits</p>
+              </div>
+            </div>
           </div>
-        )}
+
+          <div className="text-center">
+            <div className="rounded-full bg-gradient-to-br from-benin-green-100 to-benin-green-50 w-24 h-24 mx-auto flex items-center justify-center border-4 border-benin-green-500">
+              <div>
+                <p className="text-2xl font-bold text-benin-green-700">
+                  {(stats.votants / 1000000).toFixed(1)}M
+                </p>
+                <p className="text-xs text-benin-green-600 font-semibold mt-1">Votants</p>
+              </div>
+            </div>
+          </div>
+
+          <div className="text-center">
+            <div className="rounded-full bg-gradient-to-br from-benin-yellow-100 to-benin-yellow-50 w-24 h-24 mx-auto flex items-center justify-center border-4 border-benin-yellow-500">
+              <div>
+                <p className="text-2xl font-bold text-benin-yellow-700">
+                  {stats.participation_pct}%
+                </p>
+                <p className="text-xs text-benin-yellow-600 font-semibold mt-1">Taux</p>
+              </div>
+            </div>
+          </div>
+
+          <div className="text-center">
+            <div className="rounded-full bg-gradient-to-br from-benin-red-100 to-benin-red-50 w-24 h-24 mx-auto flex items-center justify-center border-4 border-benin-red-500">
+              <div>
+                <p className="text-xl font-bold text-benin-red-700">
+                  {(stats.bulletins_nuls / 1000).toFixed(0)}k
+                </p>
+                <p className="text-xs text-benin-red-600 font-semibold mt-1">Nuls</p>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        {/* Détails supplémentaires */}
+        <div className="mt-6 pt-6 border-t grid grid-cols-2 gap-4 text-sm">
+          <div className="flex justify-between">
+            <span className="text-gray-600">Suffrages exprimés:</span>
+            <span className="font-bold">{stats.suffrages_exprimes.toLocaleString()}</span>
+          </div>
+          <div className="flex justify-between">
+            <span className="text-gray-600">Bulletins nuls:</span>
+            <span className="font-bold">{stats.bulletins_nuls.toLocaleString()}</span>
+          </div>
+          <div className="flex justify-between">
+            <span className="text-gray-600">Femmes inscrites:</span>
+            <span className="font-bold">{stats.inscrits_femmes.toLocaleString()}</span>
+          </div>
+          <div className="flex justify-between">
+            <span className="text-gray-600">Hommes inscrits:</span>
+            <span className="font-bold">{stats.inscrits_hommes.toLocaleString()}</span>
+          </div>
+        </div>
+      </div>
+
+      {/* Sections à venir */}
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+        <div className="rounded-xl bg-white p-6 shadow-lg border border-gray-100">
+          <h3 className="text-lg font-bold text-gray-900 mb-4">Évolution de la Participation</h3>
+          <div className="flex items-center justify-center h-40 bg-gray-50 rounded-lg">
+            <p className="text-gray-500 text-sm">Graphique à implémenter</p>
+          </div>
+        </div>
+
+        <div className="rounded-xl bg-white p-6 shadow-lg border border-gray-100">
+          <h3 className="text-lg font-bold text-gray-900 mb-4">Taux par Département</h3>
+          <div className="flex items-center justify-center h-40 bg-gray-50 rounded-lg">
+            <p className="text-gray-500 text-sm">Carte à implémenter</p>
+          </div>
+        </div>
+      </div>
+
+      {/* Section résultats par circonscription */}
+      <div className="rounded-xl bg-white p-6 shadow-lg border border-gray-100">
+        <h3 className="text-lg font-bold text-gray-900 mb-4">Résultats par Circonscription</h3>
+        <div className="flex items-center justify-center h-40 bg-gray-50 rounded-lg">
+          <p className="text-gray-500 text-sm">Tableau détaillé à implémenter</p>
+        </div>
       </div>
     </div>
   );
 }
 
 function StatCardModern({
-  icon,
+  IconComponent,
   title,
   value,
   subtitle,
   gradient,
   lightBg,
 }: {
-  icon: React.ReactNode;
+  IconComponent: React.ComponentType<{ className?: string }>;
   title: string;
   value: string | number;
   subtitle: string;
@@ -425,17 +349,17 @@ function StatCardModern({
 }) {
   return (
     <div className="group relative overflow-hidden rounded-xl bg-white p-6 shadow-lg border border-gray-100 hover:shadow-xl transition-all">
-      {/* Gradient bar on top */}
       <div className={`absolute inset-x-0 top-0 h-1 bg-gradient-to-r ${gradient}`} />
-
       <div className="flex items-start justify-between">
         <div className={`rounded-lg ${lightBg} p-3 group-hover:scale-110 transition-transform`}>
-          <div className={`bg-gradient-to-br ${gradient} bg-clip-text text-transparent`}>
-            {icon}
-          </div>
+          <IconComponent className="h-8 w-8" style={{
+            color: gradient.includes('blue') ? '#3b82f6' :
+                   gradient.includes('green') ? '#009e60' :
+                   gradient.includes('yellow') ? '#fcd116' :
+                   gradient.includes('red') ? '#e8112d' : '#6b7280'
+          }} />
         </div>
       </div>
-
       <div className="mt-4">
         <p className="text-sm font-semibold text-gray-600">{title}</p>
         <p className="mt-2 text-3xl font-bold text-gray-900">{value}</p>

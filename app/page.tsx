@@ -2,15 +2,16 @@
 
 import { useEffect } from "react";
 import { useRouter } from "next/navigation";
-import { getToken } from "@/lib/api";
+import { useAuthStore } from "@/store/auth";
 
 export default function Home() {
   const router = useRouter();
+  const { getToken } = useAuthStore();
 
   useEffect(() => {
     const token = getToken();
     router.replace(token ? "/choisir-election" : "/login");
-  }, [router]);
+  }, [router, getToken]);
 
   return null;
 }

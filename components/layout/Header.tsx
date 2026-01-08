@@ -17,18 +17,15 @@ export default function Header() {
     elections,
     activeElectionId,
     activeElectionType,
-    checkAuth,
     logout,
   } = useAuthStore();
 
-  useEffect(() => {
-    checkAuth();
-  }, [checkAuth]);
-
+  // ✅ Redirection si pas de token
   useEffect(() => {
     if (!token) router.replace("/login");
   }, [token, router]);
 
+  // ✅ Redirection si pas d'élection active
   useEffect(() => {
     if (token && !activeElectionId) router.replace("/choisir-election");
   }, [token, activeElectionId, router]);
